@@ -25,6 +25,8 @@ pub struct TextViewStyle {
     table_head: StyleRefinement,
     table_cell: StyleRefinement,
     inline_code: HighlightStyle,
+    code_scale: f32,
+    table_scale: f32,
     /// The table body background, or the theme surface when `None`. Only
     /// [`Self::on_text_color`] sets it, to let a table on an inverted surface
     /// show that surface.
@@ -48,6 +50,8 @@ impl PartialEq for TextViewStyle {
             && self.table_head == other.table_head
             && self.table_cell == other.table_cell
             && self.inline_code == other.inline_code
+            && self.code_scale == other.code_scale
+            && self.table_scale == other.table_scale
             && self.table_background == other.table_background
             && self.is_dark == other.is_dark
     }
@@ -91,6 +95,8 @@ impl TextViewStyle {
                 background_color: Some(colors.accent),
                 ..Default::default()
             },
+            code_scale: 0.875,
+            table_scale: 14. / 15.,
             table_background: None,
             is_dark,
         }
@@ -199,6 +205,21 @@ impl TextViewStyle {
         self
     }
 
+    /// Sets the inline code size relative to the text around it, 0.875 by
+    /// default: a monospace face reads larger than a proportional one at the
+    /// same size.
+    pub fn with_code_scale(mut self, scale: f32) -> Self {
+        self.code_scale = scale;
+        self
+    }
+
+    /// Sets the table text size relative to the body text, 14/15 by default:
+    /// tables are data and read a step denser than the body.
+    pub fn with_table_scale(mut self, scale: f32) -> Self {
+        self.table_scale = scale;
+        self
+    }
+
     /// Sets whether content-specific assets should use their dark variant.
     pub fn with_dark(mut self, is_dark: bool) -> Self {
         self.is_dark = is_dark;
@@ -269,6 +290,16 @@ impl TextViewStyle {
     /// fallback in [`Self::inline_code_highlight`] applies.
     pub fn inline_code(&self) -> HighlightStyle {
         self.inline_code
+    }
+
+    /// The inline code size relative to the text around it.
+    pub fn code_scale(&self) -> f32 {
+        self.code_scale
+    }
+
+    /// The table text size relative to the body text.
+    pub fn table_scale(&self) -> f32 {
+        self.table_scale
     }
 
     /// Whether content-specific assets should use their dark variant.
@@ -448,6 +479,16 @@ mod tests {
         );
         assert_eq!(style.heading(2), StyleRefinement::default().pb(rems(0.25)));
         assert!(style != base);
+    }
+
+    #[test]
+    fn code_and_table_scales_default_and_override() {
+        let style = TextViewStyle::default();
+        assert_eq!(style.code_scale(), 0.875);
+        assert_eq!(style.table_scale(), 14. / 15.);
+        let style = style.with_code_scale(1.).with_table_scale(1.);
+        assert_eq!((style.code_scale(), style.table_scale()), (1., 1.));
+        assert!(style != TextViewStyle::default());
     }
 
     #[test]

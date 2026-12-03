@@ -367,6 +367,8 @@ pub(super) fn resolve_component_style(
         .with_table_head(table_head)
         .with_table_cell(table_cell)
         .with_inline_code(inline_code)
+        .with_code_scale(legacy.code_scale)
+        .with_table_scale(legacy.table_scale)
         .with_dark(is_dark);
     style
 }

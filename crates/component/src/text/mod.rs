@@ -468,6 +468,24 @@ mod tests {
     }
 
     #[test]
+    fn legacy_code_and_table_scales_reach_base() {
+        let theme = Theme::default();
+        let style = super::compat::resolve_component_style(&theme, super::TextViewStyle::default());
+        assert_eq!(
+            (style.code_scale(), style.table_scale()),
+            (0.875, 14. / 15.)
+        );
+
+        let style = super::compat::resolve_component_style(
+            &theme,
+            super::TextViewStyle::default()
+                .code_scale(12. / 13.)
+                .table_scale(1.),
+        );
+        assert_eq!((style.code_scale(), style.table_scale()), (12. / 13., 1.));
+    }
+
+    #[test]
     fn legacy_partial_styles_refine_component_theme_defaults() {
         let theme = Theme::default();
         let mut table_head = gpui::StyleRefinement::default();
