@@ -45,6 +45,10 @@ pub struct TextView {
     /// `None` leaves the state's own policy alone; `Some(false)` turns a
     /// fade off that an earlier frame turned on.
     stream_fade: Option<bool>,
+    /// `None` keeps the Base default; see [`TextView::code_scale`].
+    code_scale: Option<f32>,
+    /// `None` keeps the Base default; see [`TextView::table_scale`].
+    table_scale: Option<f32>,
 }
 
 impl Styled for TextView {
@@ -62,6 +66,8 @@ impl TextView {
             text_style: None,
             motion: None,
             stream_fade: None,
+            code_scale: None,
+            table_scale: None,
         }
     }
     /// Creates a text view that parses `text` as Markdown.
@@ -73,6 +79,8 @@ impl TextView {
             text_style: None,
             motion: None,
             stream_fade: None,
+            code_scale: None,
+            table_scale: None,
         }
     }
     /// Creates a text view that parses `text` as HTML.
@@ -84,11 +92,24 @@ impl TextView {
             text_style: None,
             motion: None,
             stream_fade: None,
+            code_scale: None,
+            table_scale: None,
         }
     }
     /// Sets the style, folded onto the one derived from the active theme.
     pub fn style(mut self, style: TextViewStyle) -> Self {
         self.text_style = Some(style);
+        self
+    }
+    /// Sets the inline code size relative to the text around it, 0.875 by
+    /// default.
+    pub fn code_scale(mut self, scale: f32) -> Self {
+        self.code_scale = Some(scale);
+        self
+    }
+    /// Sets the table text size relative to the body text, 14/15 by default.
+    pub fn table_scale(mut self, scale: f32) -> Self {
+        self.table_scale = Some(scale);
         self
     }
     /// Sets whether the text can be selected with the mouse.
@@ -242,7 +263,12 @@ impl Element for TextView {
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
         let mut inner = self.inner.clone();
-        if let Some(style) = self.text_style.clone() {
+        let scaled = self.code_scale.is_some() || self.table_scale.is_some();
+        if let Some(style) = self
+            .text_style
+            .clone()
+            .or_else(|| scaled.then(TextViewStyle::default))
+        {
             // `request_layout` runs every frame, so this asks whether the
             // caller ever replaced the theme -- a pointer comparison against
             // the shared default -- rather than comparing two whole themes
@@ -256,9 +282,10 @@ impl Element for TextView {
                     &style.highlight_theme,
                 ));
             }
-            inner = inner.style(resolve_component_style(
-                crate::ActiveTheme::theme(cx),
-                style,
+            inner = inner.style(with_scales(
+                resolve_component_style(crate::ActiveTheme::theme(cx), style),
+                self.code_scale,
+                self.table_scale,
             ));
         }
         let motion = self.motion.clone().or_else(|| {
@@ -367,10 +394,24 @@ pub(super) fn resolve_component_style(
         .with_table_head(table_head)
         .with_table_cell(table_cell)
         .with_inline_code(inline_code)
-        .with_code_scale(legacy.code_scale)
-        .with_table_scale(legacy.table_scale)
         .with_dark(is_dark);
     style
+}
+
+/// `style` with the scales a [`TextView`] set; `None` keeps the style's own.
+pub(super) fn with_scales(
+    style: gpui_base::TextViewStyle,
+    code_scale: Option<f32>,
+    table_scale: Option<f32>,
+) -> gpui_base::TextViewStyle {
+    let style = match code_scale {
+        Some(scale) => style.with_code_scale(scale),
+        None => style,
+    };
+    match table_scale {
+        Some(scale) => style.with_table_scale(scale),
+        None => style,
+    }
 }
 
 fn refine_highlight_style(style: &mut HighlightStyle, refinement: HighlightStyle) {

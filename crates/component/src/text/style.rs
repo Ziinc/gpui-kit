@@ -54,10 +54,6 @@ pub struct TextViewStyle {
     /// Default is [`HighlightStyle::default()`], the `background_color` will
     /// fallback to `cx.theme().accent`, if it is `None`.
     pub inline_code: HighlightStyle,
-    /// Inline code size relative to the text around it, default is 0.875.
-    pub code_scale: f32,
-    /// Table text size relative to the body text, default is 14/15.
-    pub table_scale: f32,
     /// Whether content-specific rendering should use dark-mode assets.
     pub is_dark: bool,
 }
@@ -74,8 +70,6 @@ impl Default for TextViewStyle {
             table_head: StyleRefinement::default(),
             table_cell: StyleRefinement::default(),
             inline_code: HighlightStyle::default(),
-            code_scale: 0.875,
-            table_scale: 14. / 15.,
             is_dark: false,
         }
     }
@@ -99,8 +93,6 @@ impl PartialEq for TextViewStyle {
             && self.table_head == other.table_head
             && self.table_cell == other.table_cell
             && self.inline_code == other.inline_code
-            && self.code_scale == other.code_scale
-            && self.table_scale == other.table_scale
             && self.is_dark == other.is_dark
     }
 }
@@ -126,17 +118,6 @@ impl TextViewStyle {
     /// refinement to scroll long code inside the block instead of growing it.
     pub fn code_block(mut self, style: StyleRefinement) -> Self {
         self.code_block = style;
-        self
-    }
-    /// Set the inline code size relative to the text around it, default is
-    /// 0.875.
-    pub fn code_scale(mut self, scale: f32) -> Self {
-        self.code_scale = scale;
-        self
-    }
-    /// Set the table text size relative to the body text, default is 14/15.
-    pub fn table_scale(mut self, scale: f32) -> Self {
-        self.table_scale = scale;
         self
     }
     /// Set style for inline code spans.

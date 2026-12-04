@@ -468,21 +468,22 @@ mod tests {
     }
 
     #[test]
-    fn legacy_code_and_table_scales_reach_base() {
+    fn text_view_scales_override_only_what_was_set() {
         let theme = Theme::default();
-        let style = super::compat::resolve_component_style(&theme, super::TextViewStyle::default());
+        let resolved =
+            super::compat::resolve_component_style(&theme, super::TextViewStyle::default());
         assert_eq!(
-            (style.code_scale(), style.table_scale()),
+            (resolved.code_scale(), resolved.table_scale()),
             (0.875, 14. / 15.)
         );
 
-        let style = super::compat::resolve_component_style(
-            &theme,
-            super::TextViewStyle::default()
-                .code_scale(12. / 13.)
-                .table_scale(1.),
+        let style = super::compat::with_scales(resolved.clone(), Some(12. / 13.), None);
+        assert_eq!(
+            (style.code_scale(), style.table_scale()),
+            (12. / 13., 14. / 15.)
         );
-        assert_eq!((style.code_scale(), style.table_scale()), (12. / 13., 1.));
+        let style = super::compat::with_scales(resolved, None, Some(1.));
+        assert_eq!((style.code_scale(), style.table_scale()), (0.875, 1.));
     }
 
     #[test]
