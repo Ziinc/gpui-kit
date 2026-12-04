@@ -2419,7 +2419,7 @@ fn mark_highlight(mark: &TextMark, node_cx: &NodeContext, cx: &App) -> InlineHig
     InlineHighlight {
         style: highlight,
         font_family,
-        font_size_scale: mark.code.then_some(0.875),
+        font_size_scale: mark.code.then_some(node_cx.style.code_scale()),
     }
 }
 
@@ -3992,11 +3992,11 @@ impl BlockNode {
                     .into_any_element()
             }
             BlockNode::Table { .. } => {
-                // Tables are data and read a step denser than the body. The
+                // Tables read at `table_scale` of the body (a step denser by default). The
                 // columns are measured while rendering, so they are measured
                 // at the same size the cells are laid out with; the actions
                 // row below keeps the body size.
-                let text_size = body_font_size(node_cx, window) * (14. / 15.);
+                let text_size = body_font_size(node_cx, window) * node_cx.style.table_scale();
                 window.with_text_style(
                     Some(TextStyleRefinement {
                         font_size: Some(text_size.into()),
@@ -4231,6 +4231,34 @@ mod tests {
         }
         assert_eq!(paragraph.selected_text(), "文 x² Eng");
         assert_eq!(paragraph.selected_source(), "文 **$x^2$** Eng");
+    }
+
+    #[test]
+    fn inline_code_scales_by_the_style_code_scale() {
+        use gpui::{Empty, TestApp};
+        let mut app = TestApp::new();
+        let mut window = app.open_window(|_, _| Empty);
+        window.update(|_, _, cx| {
+            cx.set_global(crate::Theme::default());
+            let code = TextMark::default().code();
+            let default_cx = NodeContext::default();
+            assert_eq!(
+                mark_highlight(&code, &default_cx, cx).font_size_scale,
+                Some(0.875)
+            );
+            let scaled_cx = NodeContext {
+                style: Arc::new(TextViewStyle::default().with_code_scale(12. / 13.)),
+                ..Default::default()
+            };
+            assert_eq!(
+                mark_highlight(&code, &scaled_cx, cx).font_size_scale,
+                Some(12. / 13.)
+            );
+            assert_eq!(
+                mark_highlight(&TextMark::default().bold(), &scaled_cx, cx).font_size_scale,
+                None
+            );
+        });
     }
 
     #[test]
