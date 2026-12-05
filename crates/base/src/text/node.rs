@@ -16,7 +16,7 @@ use gpui::{
 use markdown::mdast;
 
 use crate::{
-    GlobalState, ScrollableMask, Scrollbar, StyledExt, h_flex,
+    GlobalState, ScrollableMask, Scrollbar, StyledExt, TestSupportExt as _, h_flex,
     scrollable_mask::horizontal_scroll_area,
     text::{
         CodeBlockActionsFn, CodeBlockHighlighterFn, LinkClickHandlerFn, MarkdownExtensions,
@@ -58,6 +58,14 @@ pub(crate) enum BlockNode {
     },
     Blockquote {
         children: Vec<BlockNode>,
+        span: Option<Span>,
+    },
+    /// An HTML `<details>` disclosure: `summary` always shows, `children`
+    /// only while it is open. `open` is how it starts.
+    Details {
+        summary: Paragraph,
+        children: Vec<BlockNode>,
+        open: bool,
         span: Option<Span>,
     },
     List {
@@ -302,6 +310,7 @@ impl BlockNode {
             BlockNode::Paragraph(paragraph) => paragraph.span,
             BlockNode::Heading { span, .. } => *span,
             BlockNode::Blockquote { span, .. } => *span,
+            BlockNode::Details { span, .. } => *span,
             BlockNode::List { span, .. } => *span,
             BlockNode::ListItem { span, .. } => *span,
             BlockNode::CodeBlock(code_block) => code_block.span,
@@ -336,6 +345,14 @@ impl BlockNode {
             | BlockNode::Blockquote { children, .. }
             | BlockNode::List { children, .. }
             | BlockNode::ListItem { children, .. } => {
+                for child in children {
+                    selected.merge(child.selected_source_range());
+                }
+            }
+            BlockNode::Details {
+                summary, children, ..
+            } => {
+                selected.merge(summary.selected_source_range());
                 for child in children {
                     selected.merge(child.selected_source_range());
                 }
@@ -420,6 +437,20 @@ impl BlockNode {
                 }
             }
             BlockNode::ListItem { children, .. } => {
+                text.push_str(&Self::children_text(children, kind));
+            }
+            BlockNode::Details {
+                summary, children, ..
+            } => {
+                let summary_text = match kind {
+                    BlockTextKind::All => summary.text(),
+                    BlockTextKind::Selected => summary.selected_text(),
+                    BlockTextKind::SelectedSource => summary.selected_source(),
+                };
+                if !summary_text.is_empty() {
+                    text.push_str(&summary_text);
+                    text.push('\n');
+                }
                 text.push_str(&Self::children_text(children, kind));
             }
             BlockNode::Blockquote { children, .. } => {
@@ -537,6 +568,9 @@ impl BlockNode {
             | BlockNode::ListItem { children, .. } => {
                 children.iter().any(|child| child.has_selection())
             }
+            BlockNode::Details {
+                summary, children, ..
+            } => summary.has_selection() || children.iter().any(|child| child.has_selection()),
             BlockNode::Paragraph(paragraph) => paragraph.has_selection(),
             BlockNode::Heading { children, .. } => children.has_selection(),
             BlockNode::Table(table) => table.children.iter().any(|row| {
@@ -562,6 +596,14 @@ impl BlockNode {
             | BlockNode::Blockquote { children, .. }
             | BlockNode::List { children, .. }
             | BlockNode::ListItem { children, .. } => {
+                for child in children.iter() {
+                    child.clear_selection();
+                }
+            }
+            BlockNode::Details {
+                summary, children, ..
+            } => {
+                summary.clear_selection();
                 for child in children.iter() {
                     child.clear_selection();
                 }
@@ -3197,6 +3239,25 @@ impl BlockNode {
                 let hashes = "#".repeat(*level as usize);
                 format!("{} {}", hashes, children.to_markdown())
             }
+            BlockNode::Details {
+                summary,
+                children,
+                open,
+                ..
+            } => {
+                let content = children
+                    .iter()
+                    .map(|child| child.to_markdown())
+                    .collect::<Vec<_>>()
+                    .join("\n\n");
+                // GitHub's form: Markdown content, set off by blank lines.
+                format!(
+                    "<details{}>\n<summary>{}</summary>\n\n{}\n\n</details>",
+                    if *open { " open" } else { "" },
+                    summary.to_markdown().trim(),
+                    content
+                )
+            }
             BlockNode::Blockquote { children, .. } => {
                 let content = children
                     .iter()
@@ -3461,6 +3522,7 @@ impl BlockNode {
                                 BlockNode::Root { .. }
                                 | BlockNode::Heading { .. }
                                 | BlockNode::Blockquote { .. }
+                                | BlockNode::Details { .. }
                                 | BlockNode::CodeBlock(_)
                                 | BlockNode::Custom { .. }
                                 | BlockNode::Table(_)
@@ -3918,6 +3980,69 @@ impl BlockNode {
                         cx,
                     ))
                     .into_any_element()
+            }
+            BlockNode::Details {
+                summary,
+                children,
+                open,
+                span,
+            } => {
+                let open_state = window.use_keyed_state(
+                    block_element_id("details", *span, options.ix),
+                    cx,
+                    |_, _| *open,
+                );
+                let is_open = *open_state.read(cx);
+                let summary_row = h_flex()
+                    .id(block_element_id("details-summary", *span, options.ix))
+                    .test_support()
+                    .role(gpui::Role::Button)
+                    .aria_label(summary.text())
+                    .aria_expanded(is_open)
+                    .gap(body_font_size(node_cx, window) * 0.4)
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_color(node_cx.style.muted_foreground())
+                            .child(if is_open { "▾" } else { "▸" }),
+                    )
+                    .child(div().flex_1().min_w_0().child(summary.render(
+                        summary.span.map(|span| TextLeafKey::block(span.start)),
+                        node_cx,
+                        window,
+                        cx,
+                    )))
+                    .on_click(move |_, _, cx| {
+                        open_state.update(cx, |open, cx| {
+                            *open = !*open;
+                            cx.notify();
+                        });
+                    });
+                gapped(
+                    div()
+                        .w_full()
+                        .child(summary_row)
+                        .when(is_open && !children.is_empty(), |this| {
+                            this.child(div().pt(node_cx.style.paragraph_gap()).children(
+                                children.iter().enumerate().map(|(ix, child)| {
+                                    let (is_first, prev) = flow_position(children, ix);
+                                    child.render_block(
+                                        NodeRenderOptions {
+                                            ix,
+                                            is_first,
+                                            prev,
+                                            ..options.is_last(ix + 1 == children.len())
+                                        },
+                                        node_cx,
+                                        window,
+                                        cx,
+                                    )
+                                }),
+                            ))
+                        })
+                        .into_any_element(),
+                    mb,
+                )
             }
             BlockNode::Blockquote { children, .. } => gapped(
                 div()
