@@ -420,6 +420,15 @@ impl IndexBuilder {
                 }
                 return;
             }
+            BlockNode::Details {
+                summary, children, ..
+            } => {
+                self.push_paragraph(summary, None);
+                self.text.push('\n');
+                for child in children {
+                    self.push_block(child);
+                }
+            }
             BlockNode::Paragraph(paragraph) => {
                 self.push_paragraph(
                     paragraph,
@@ -565,6 +574,7 @@ fn table_row_source_ends(blocks: &[BlockNode], rows: &mut Vec<(TextLeafKey, Opti
             }
             BlockNode::Root { children, .. }
             | BlockNode::Blockquote { children, .. }
+            | BlockNode::Details { children, .. }
             | BlockNode::List { children, .. }
             | BlockNode::ListItem { children, .. } => table_row_source_ends(children, rows),
             _ => {}
@@ -1334,6 +1344,12 @@ mod tests {
                 | BlockNode::Blockquote { children, .. }
                 | BlockNode::List { children, .. }
                 | BlockNode::ListItem { children, .. } => leaf_nodes(children, leaves),
+                BlockNode::Details {
+                    summary, children, ..
+                } => {
+                    leaves.push(LeafNode::Paragraph(summary));
+                    leaf_nodes(children, leaves);
+                }
                 BlockNode::Paragraph(paragraph) => leaves.push(LeafNode::Paragraph(paragraph)),
                 BlockNode::Heading { children, .. } => leaves.push(LeafNode::Paragraph(children)),
                 BlockNode::Table(table) => {

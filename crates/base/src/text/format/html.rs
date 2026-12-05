@@ -595,6 +595,52 @@ fn parse_node(
                     span: None,
                 })
             }
+            local_name!("details") => {
+                let mut children = vec![];
+                consume_paragraph(&mut children, paragraph);
+
+                let mut summary = Paragraph::default();
+                let mut body = vec![];
+                let mut body_paragraph = Paragraph::default();
+                for child in node.children.borrow().iter() {
+                    match child.data {
+                        NodeData::Element { ref name, .. }
+                            if name.local == local_name!("summary") && summary.is_empty() =>
+                        {
+                            for sub_child in child.children.borrow().iter() {
+                                parse_paragraph(&mut summary, sub_child);
+                            }
+                        }
+                        _ => {
+                            if let Some(child_node) = parse_node(child, &mut body_paragraph, cx) {
+                                consume_paragraph(&mut body, &mut body_paragraph);
+                                body.push(child_node);
+                            }
+                        }
+                    }
+                }
+                consume_paragraph(&mut body, &mut body_paragraph);
+                if summary.is_empty() {
+                    // A browser's label for a disclosure without a summary.
+                    summary.push_str("Details");
+                }
+
+                let details = BlockNode::Details {
+                    summary,
+                    children: body,
+                    open: attr_value(attrs, local_name!("open")).is_some(),
+                    span: None,
+                };
+                if children.is_empty() {
+                    Some(details)
+                } else {
+                    children.push(details);
+                    Some(BlockNode::Root {
+                        children,
+                        span: None,
+                    })
+                }
+            }
             local_name!("style") | local_name!("script") => None,
             _ => {
                 if BLOCK_ELEMENTS.contains(&name.local.trim()) {
@@ -766,6 +812,39 @@ mod tests {
             "#}
             .trim()
         );
+    }
+
+    #[test]
+    fn test_details() {
+        let mut cx = NodeContext::default();
+        let html = r#"<details>
+<summary>Release <em>notes</em></summary>
+<blockquote><p>Body</p></blockquote>
+</details>"#;
+        let node = super::parse(html, &mut cx).unwrap();
+        let BlockNode::Details {
+            summary,
+            children,
+            open,
+            ..
+        } = &node.blocks[0]
+        else {
+            panic!("expected details: {:?}", node.blocks);
+        };
+        assert!(!open);
+        assert_eq!(summary.text(), "Release notes");
+        assert!(matches!(children[..], [BlockNode::Blockquote { .. }]));
+        assert_eq!(
+            node.to_markdown(),
+            "<details>\n<summary>Release *notes*</summary>\n\n> Body\n\n</details>"
+        );
+
+        let node = super::parse("<details open><p>Body</p></details>", &mut cx).unwrap();
+        let BlockNode::Details { summary, open, .. } = &node.blocks[0] else {
+            panic!("expected details: {:?}", node.blocks);
+        };
+        assert!(open);
+        assert_eq!(summary.text(), "Details");
     }
 
     #[test]
