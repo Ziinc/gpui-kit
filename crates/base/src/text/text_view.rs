@@ -3548,4 +3548,54 @@ mod tests {
             "list content total jittered while scrolling: min={min} max={max} totals={totals:?}"
         );
     }
+
+    /// A `<details>` block shows its summary only, and a click on the
+    /// summary shows its content, as in a browser.
+    #[gpui::test]
+    fn html_details_open_when_their_summary_is_clicked(cx: &mut TestAppContext) {
+        struct DetailsRoot(Entity<TextViewState>);
+        impl Render for DetailsRoot {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().w(px(300.)).child(TextView::new(&self.0))
+            }
+        }
+        fn painted(cx: &mut VisualTestContext) -> Vec<(String, Bounds<Pixels>)> {
+            cx.update(|window, cx| {
+                crate::test_support::begin_frame(window);
+                window.draw(cx).clear(cx);
+                crate::test_support::texts(window)
+                    .iter()
+                    .map(|text| (text.text().to_owned(), text.bounds()))
+                    .collect()
+            })
+        }
+
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, cx| {
+            DetailsRoot(cx.new(|cx| {
+                TextViewState::markdown(
+                    "<details>\n<summary>Release notes</summary>\n<p>Body</p>\n</details>",
+                    cx,
+                )
+            }))
+        });
+        cx.run_until_parked();
+
+        let texts = painted(cx);
+        assert!(!texts.iter().any(|(text, _)| text == "Body"), "{texts:?}");
+        let (_, summary) = texts
+            .iter()
+            .find(|(text, _)| text == "Release notes")
+            .unwrap_or_else(|| panic!("summary not painted: {texts:?}"));
+
+        cx.simulate_click(summary.center(), Modifiers::default());
+        cx.run_until_parked();
+        let texts = painted(cx);
+        assert!(texts.iter().any(|(text, _)| text == "Body"), "{texts:?}");
+
+        cx.simulate_click(summary.center(), Modifiers::default());
+        cx.run_until_parked();
+        let texts = painted(cx);
+        assert!(!texts.iter().any(|(text, _)| text == "Body"), "{texts:?}");
+    }
 }
