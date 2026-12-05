@@ -3612,12 +3612,22 @@ mod tests {
         });
         cx.run_until_parked();
 
+        let summary = |cx: &mut VisualTestContext| {
+            cx.update(|window, _| {
+                crate::test_support::snapshots(window)
+                    .into_iter()
+                    .find(|element| {
+                        element.role() == Some(gpui::Role::Button)
+                            && element.label() == Some("Release notes")
+                    })
+                    .map(|element| (element.bounds(), element.expanded()))
+            })
+        };
         let texts = painted(cx);
         assert!(!texts.iter().any(|(text, _)| text == "Body"), "{texts:?}");
-        let (_, summary) = texts
-            .iter()
-            .find(|(text, _)| text == "Release notes")
-            .unwrap_or_else(|| panic!("summary not painted: {texts:?}"));
+        let (summary_bounds, expanded) = summary(cx).expect("a button named Release notes");
+        assert_eq!(expanded, Some(false));
+        let summary = summary_bounds;
 
         cx.simulate_click(summary.center(), Modifiers::default());
         cx.run_until_parked();

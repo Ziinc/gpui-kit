@@ -16,7 +16,7 @@ use gpui::{
 use markdown::mdast;
 
 use crate::{
-    GlobalState, ScrollableMask, Scrollbar, StyledExt, h_flex,
+    GlobalState, ScrollableMask, Scrollbar, StyledExt, TestSupportExt as _, h_flex,
     scrollable_mask::horizontal_scroll_area,
     text::{
         CodeBlockActionsFn, CodeBlockHighlighterFn, LinkClickHandlerFn, MarkdownExtensions,
@@ -3995,7 +3995,9 @@ impl BlockNode {
                 let is_open = *open_state.read(cx);
                 let summary_row = h_flex()
                     .id(block_element_id("details-summary", *span, options.ix))
+                    .test_support()
                     .role(gpui::Role::Button)
+                    .aria_label(summary.text())
                     .aria_expanded(is_open)
                     .gap(body_font_size(node_cx, window) * 0.4)
                     .child(
