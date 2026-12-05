@@ -3548,4 +3548,35 @@ mod tests {
             "list content total jittered while scrolling: min={min} max={max} totals={totals:?}"
         );
     }
+
+    /// List items from an HTML block have no source span, so their inline
+    /// flows had one element id between them and shared one layout state:
+    /// each item's text was lost and only its code chips were painted.
+    #[gpui::test]
+    fn html_list_items_with_inline_code_each_paint_their_own_text(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, cx| TextViewTestRoot {
+            text_view: cx.new(|cx| {
+                TextViewState::markdown(
+                    "<ul>\n<li>first <code>one</code></li>\n<li>second <code>two</code></li>\n</ul>",
+                    cx,
+                )
+            }),
+        });
+        cx.run_until_parked();
+        let texts = cx.update(|window, cx| {
+            crate::test_support::begin_frame(window);
+            window.draw(cx).clear(cx);
+            crate::test_support::texts(window)
+                .iter()
+                .map(|text| text.text().to_owned())
+                .collect::<Vec<_>>()
+        });
+        for expected in ["first", "one", "second", "two"] {
+            assert!(
+                texts.iter().any(|text| text.contains(expected)),
+                "{expected:?} not painted: {texts:?}"
+            );
+        }
+    }
 }

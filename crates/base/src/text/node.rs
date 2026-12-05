@@ -2467,7 +2467,7 @@ impl Paragraph {
 
         if self.should_render_inline_flow() {
             return InlineFlow::new(
-                leaf_element_id(fade_key),
+                leaf_element_id(fade_key, &self.state),
                 self.inline_flow_items(fade_key, fades, backgrounds, node_cx, cx),
                 node_cx.link_click_handler.clone(),
             )
@@ -2645,7 +2645,7 @@ impl Paragraph {
         }
 
         div()
-            .id(leaf_element_id(fade_key))
+            .id(leaf_element_id(fade_key, &self.state))
             .children(child_nodes)
             .into_any_element()
     }
@@ -2831,9 +2831,15 @@ fn block_element_id(kind: &'static str, span: Option<Span>, ix: usize) -> Elemen
 /// The element id of a paragraph that needs one: an inline flow, whose
 /// objects are accessibility nodes, or an image, whose element state is its
 /// animation. The leaf key is unique per paragraph in a parsed Markdown
-/// document; the HTML parser records no spans, so its paragraphs share one.
-fn leaf_element_id(fade_key: Option<TextLeafKey>) -> ElementId {
-    fade_key.map_or_else(|| ElementId::from("p"), ElementId::from)
+/// document. The HTML parser records no spans, so a paragraph without one is
+/// told apart by its state, which lives as long as the parsed document:
+/// sharing one id, the flows of an HTML list shared one layout state and
+/// painted one another's text.
+fn leaf_element_id(fade_key: Option<TextLeafKey>, state: &Arc<Mutex<InlineState>>) -> ElementId {
+    fade_key.map_or_else(
+        || ElementId::from(Arc::as_ptr(state) as usize),
+        ElementId::from,
+    )
 }
 
 /// A link's underline: a hairline in a translucent link color, so a run of
